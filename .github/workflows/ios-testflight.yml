@@ -32,7 +32,7 @@ jobs:
           xcodegen generate
           xcodebuild archive -project Skrewell2.xcodeproj -scheme Skrewell2 -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" \
-            CURRENT_PROJECT_VERSION=$(date -u +%Y%m%d%H%M) CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
+            CURRENT_PROJECT_VERSION=$(TZ=Europe/Berlin date +%Y%m%d%H%M) CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       - name: Sign and upload
         env:
