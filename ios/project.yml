@@ -35,7 +35,7 @@ targets:
     info:
       path: Skrewell/Info.plist
       properties:
-        CFBundleDisplayName: Skrewell2
+        CFBundleDisplayName: SKREWELL2
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
