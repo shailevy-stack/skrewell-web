@@ -8,7 +8,7 @@ permissions:
 concurrency: ios-testflight          # one upload at a time, in order
 jobs:
   testflight:
-    runs-on: macos-latest
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-15-intel' }}   # GitHub's arm Macs were full (Dec 2026); set the IOS_RUNNER variable to switch back
     timeout-minutes: 40
     defaults:
       run:
@@ -32,7 +32,7 @@ jobs:
           xcodegen generate
           xcodebuild archive -project Skrewell2.xcodeproj -scheme Skrewell2 -configuration Release \
             -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" \
-            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
+            CURRENT_PROJECT_VERSION=$(date -u +%Y%m%d%H%M) CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
 
       - name: Sign and upload
         env:
@@ -73,10 +73,10 @@ jobs:
           log="$RUNNER_TEMP/step.log"
           {
             if [ "$STATUS" = success ]; then
-              echo "### Skrewell2 build ${{ github.run_number }} uploaded"
+              echo "### Skrewell2 build uploaded (run ${{ github.run_number }})"
               echo "It shows in TestFlight once Apple has processed it."
             else
-              echo "### Skrewell2 build ${{ github.run_number }} failed"
+              echo "### Skrewell2 build failed (run ${{ github.run_number }})"
               echo '```'
               if [ -f "$log" ]; then grep -iE 'error[: ]' "$log" | sort -u | head -30 || tail -30 "$log"; else echo "before the build: see the log"; fi
               echo '```'
