@@ -671,44 +671,6 @@ function recPlay() {
   }
 }
 function recClear() { R.recording = false; R.nl = 0; R.ev = []; R.has.fill(0); R.ver++; }
-/* ---------- in the iOS app, with the screen off ----------
-   iOS stops this page but keeps the app playing, so the app plays the lines meanwhile (ios/Skrewell/Audio/skr_lines.c,
-   this recPlay in C) and hands them back when the page is seen again. A take being recorded is closed first. */
-function linesSnapshot() {
-  const a = [1, R.nl, recGlideMs(), R.t0, R.c0, P_N];
-  for (let k = 0; k < NLINES; k++) a.push(R.len[k]);
-  for (let k = 0; k < NLINES; k++) a.push(R.off[k]);
-  for (let k = 0; k < NLINES; k++) a.push(R.cyc[k] | 0);
-  for (let id = 0; id < P_N; id++) a.push(pget(id));
-  for (let id = 0; id < P_N; id++) a.push(R.has[id]);
-  for (let k = 0; k < NLINES; k++) for (let id = 0; id < P_N; id++) a.push(R.first[k][id]);
-  a.push(S.verb[0], S.verb[1], S.verb[2], S.verb[3], S.hicut, S.insert ? 1 : 0, S.ratio, S.glue[0], S.glue[1], S.glue[2], S.glue[3], DAMP);
-  const ev = R.ev.filter((e) => e[3] < R.nl);
-  a.push(ev.length);
-  for (const e of ev) a.push(e[0], e[1], e[2], e[3]);
-  return a;
-}
-let linesAway = false;
-function linesResync() {                             /* back from the app: every line where it is now */
-  const t = now();
-  R.touch.fill(0); R.out.fill(-1); R.tPlay = t;
-  for (let k = 0; k < R.nl; k++) lineSeek(k, linePos(k, t));
-  for (let id = 0; id < P_N; id++) if (R.has[id]) { R.sm[id] = clamp01(linesValue(id, R.nl, t)); R.src[id] = lvSrc; R.tg[id] = R.sm[id]; R.gl[id] = 0; }
-  dirty = true;
-}
-document.addEventListener('visibilitychange', () => {
-  if (!window.__skrewellNative) return;
-  if (document.visibilityState === 'hidden') {
-    if (!S.running) return;
-    if (R.recording) { recClose(); recUi(); }
-    if (!R.nl) return;
-    post({ c: 'lines', on: 1, a: linesSnapshot() }); linesAway = true;
-  } else if (linesAway) {
-    linesAway = false;
-    post({ c: 'lines', on: 0 });
-    linesResync();
-  }
-});
 function recClose() {
   const t = now(), k = R.nl;
   R.recording = false;
