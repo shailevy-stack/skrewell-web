@@ -3,3 +3,8 @@ build/
 ios/*.xcodeproj/
 ios/Skrewell/Info.plist
 ios/build/
+ios/.tools/
+ios/testflight.log
+ios/.*.log
+ios/.ExportOptions.plist
+ios/team.txt
