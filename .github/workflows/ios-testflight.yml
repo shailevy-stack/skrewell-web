@@ -7,8 +7,9 @@ permissions:
   contents: read
 concurrency: ios-testflight          # one upload at a time, in order
 jobs:
-  testflight:
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-26' }}   # Xcode 27+ (App Store Connect wants the iOS 27 SDK from April 2027); set the IOS_RUNNER variable to switch
+  # macos-26 first (Xcode 27); GitHub cancels it when those Macs are full, and then the Intel Macs build it.
+  arm:
+    runs-on: macos-26                # Xcode 27+: App Store Connect wants the iOS 27 SDK from April 2027 (ITMS-90725)
     timeout-minutes: 40
     defaults:
       run:
@@ -23,6 +24,89 @@ jobs:
           # App Store Connect wants the iOS 27 SDK (Xcode 27+) from April 2027; the image's default may be older
           X=$(ls -d /Applications/Xcode_2[7-9]*.app /Applications/Xcode_[3-9][0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
           [ -n "$X" ] || { echo "error: no Xcode 27 or later on this runner (set the IOS_RUNNER variable to another image)"; exit 1; }
+          sudo xcode-select -s "$X/Contents/Developer"
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Audio code against the web app's
+        run: tests/host_test.sh 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      # Not signed here: signing an archive wants a development profile, and that a registered device. The export signs it
+      # for the App Store with the API key.
+      - name: Archive
+        run: |
+          xcodegen generate
+          xcodebuild archive -project Skrewell2.xcodeproj -scheme Skrewell2 -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" \
+            CURRENT_PROJECT_VERSION=$(TZ=Europe/Berlin date +%Y%m%d%H%M) CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          {
+            for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+              [ -n "${!s}" ] || { echo "error: the repository secret $s is missing"; exit 1; }
+            done
+            key="$RUNNER_TEMP/AuthKey.p8"
+            trap 'rm -f "$key"' EXIT
+            (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
+            cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
+              -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          } 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Summary
+        if: always()
+        working-directory: .
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          log="$RUNNER_TEMP/step.log"
+          {
+            if [ "$STATUS" = success ]; then
+              echo "### Skrewell2 build uploaded (run ${{ github.run_number }})"
+              echo "It shows in TestFlight once Apple has processed it."
+            else
+              echo "### Skrewell2 build failed (run ${{ github.run_number }})"
+              echo '```'
+              if [ -f "$log" ]; then grep -iE 'error[: ]' "$log" | sort -u | head -30 || tail -30 "$log"; else echo "before the build: see the log"; fi
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  intel:
+    needs: arm
+    if: ${{ always() && needs.arm.result != 'success' }}
+    runs-on: macos-15-intel          # when GitHub's macos-26 Macs are full: Xcode 26, the upload works (with the ITMS-90725 warning until April 2027)
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash                  # (with pipefail)
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: |
+          ls -d /Applications/Xcode*.app
+          # App Store Connect wants the iOS 27 SDK (Xcode 27+) from April 2027; the image's default may be older
+          X=$(ls -d /Applications/Xcode_2[6-9]*.app /Applications/Xcode_[3-9][0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          [ -n "$X" ] || { echo "error: no Xcode 26 or later on this runner"; exit 1; }
           sudo xcode-select -s "$X/Contents/Developer"
           xcodebuild -version
           brew install xcodegen
