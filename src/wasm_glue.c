@@ -1,5 +1,6 @@
 /* SKREWELL web: the FM-1 engine (dsp/skrewell.c) compiled to WebAssembly, one core, 128-frame blocks. */
 #include "skrewell.h"
+#include "verb_fit.h"
 #include <string.h>
 
 void *memset(void *d, int c, size_t n) { unsigned char *p = d; while (n--) *p++ = (unsigned char)c; return d; }
@@ -34,7 +35,7 @@ EXPORT(set_knob) void w_set_knob(int k, float x) { float *p[4] = {&E.p.osc, &E.p
 EXPORT(get_knob) float w_get_knob(int k) { const float *p[4] = {&E.p.osc, &E.p.filter, &E.p.delay, &E.p.flow}; return *p[k & 3]; }
 EXPORT(set_mode) void w_set_mode(int m) { E.p.mode = (uint8_t)(m < 0 ? 0 : m > 2 ? 2 : m); }
 EXPORT(get_mode) int w_get_mode(void) { return E.p.mode; }
-EXPORT(set_verb) void w_set_verb(float size, float decay, float damp, float mix, float lc_hz, float hc_hz, int insert) { E.verb = (skr_verb){size, decay, damp, mix, lc_hz, hc_hz, (uint8_t)(insert != 0)}; }
+EXPORT(set_verb) void w_set_verb(float size, float decay, float damp, float mix, float lc_hz, float hc_hz, int insert) { E.verb = verb_fit((skr_verb){size, decay, damp, mix, lc_hz, hc_hz, (uint8_t)(insert != 0)}, E.sr); }
 EXPORT(set_glue) void w_set_glue(float thr, float ratio, float rel, float mk, float mix) { E.glue = (skr_glue){thr, ratio, 10.f, rel, mk, mix}; }
 EXPORT(ps_bar) float w_ps_bar(int f, int v) { return E.ps.bars[f & 7][v & 7]; }   /* what plays (tests) */
 EXPORT(morph) void w_morph(float ms) { skr_morph(&E, ms); }

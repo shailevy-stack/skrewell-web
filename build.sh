@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 mkdir -p build
-clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-memset -DPLAT_HOST -Isrc/shim -Iengine \
+clang --target=wasm32 -O2 -ffreestanding -nostdlib -fno-builtin-memset -DPLAT_HOST -Isrc/shim -Isrc -Iengine \
   -Wl,--no-entry -Wl,--export-dynamic -Wl,--initial-memory=4194304 -Wl,-z,stack-size=65536 \
   -o build/skrewell.wasm src/wasm_glue.c engine/skrewell.c engine/skr_bank1.c
 python3 -c "
