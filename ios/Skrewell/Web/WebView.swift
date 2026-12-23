@@ -32,6 +32,8 @@ final class WebHost: NSObject {
         v.isOpaque = false
         v.backgroundColor = .black
         v.scrollView.backgroundColor = .black
+        v.scrollView.bounces = false              // the title row stays pinned: no rubber band at the top or the end
+        v.scrollView.alwaysBounceVertical = false
         return v
     }()
 

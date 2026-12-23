@@ -36,6 +36,7 @@ targets:
       path: Skrewell/Info.plist
       properties:
         CFBundleDisplayName: SKREWELL2
+        CADisableMinimumFrameDurationOnPhone: true   # ProMotion iPhones may draw at up to 120 Hz
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false

@@ -35,7 +35,8 @@
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-html { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+html { touch-action: manipulation; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+body { overscroll-behavior: none; }
 /* an instrument, not a page: no text selection or long-press menu anywhere (the info text stays selectable) */
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 #info p, #info .modes span, input, textarea { -webkit-user-select: text; user-select: text; }
@@ -86,6 +87,10 @@ body.fullscope #scopetap { display: block; }
 .scene.armed { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }   /* SAVE armed: every cell bright, ready to take the scene */
 .scene.armed.empty { color: var(--label); box-shadow: none; }   /* (an empty one stays dashed, brighter)*/
 .scene.cur.armed { color: var(--bg); }
+@keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: .42; } }   /* unsaved: it breathes */
+.scene.unsaved, #scenetag.unsaved { animation: breathe 2.6s ease-in-out infinite; }
+@keyframes flash { 0%, 40%, 80% { background: var(--ink); color: var(--bg); } 20%, 60%, 100% { background: transparent; color: var(--ink); } }
+.scene.flash { animation: flash .6s linear 1; }
 .scene.lp::after { content: ''; position: absolute; top: 3px; right: 3px; width: 4px; height: 4px; background: currentColor; }
 /* settings + info */
 #info { display: none; gap: 16px; padding: 16px; }
@@ -188,8 +193,8 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 16px; background: var
 body:not(.debug) .debug { display: none; }   /* the audio readout and the capture: only with ?debug in the address */
 footer { border-top: 1px solid var(--rule); padding: 12px; color: var(--label); font-size: 11px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inherit; color: var(--ink); }
-#rec { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-#rec .hold { position: absolute; left: 0; bottom: 0; height: 3px; background: currentColor; width: 0; }
+#rec, #save { position: relative; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#rec .hold, #save .hold { position: absolute; left: 0; bottom: 0; height: 3px; background: currentColor; width: 0; }
 #rec.blink { animation: blink .5s steps(1) infinite; }
 @keyframes blink { 50% { background: none; color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { #rec.blink { animation: none; } }
@@ -241,7 +246,7 @@ footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inhe
     <div class="ctl">
       <span class="lbl">Scene</span>
       <div class="scenes" id="scenes"></div>
-      <button id="save" title="Arm, then tap a scene to store into it">Save</button>
+      <button id="save" title="Tap: arm, then tap a scene to store into it. Hold: store into the scene that plays">Save</button>
       <span class="lbl">Mode</span>
       <div class="modes3" id="modes">
         <button data-m="0" title="Implant Quad (Z)">Implant Quad</button>
@@ -289,7 +294,7 @@ footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inhe
       <span class="ratio"><button id="rdn" aria-label="Lower ratio">−</button><output id="ratio">4:1</output><button id="rup" aria-label="Raise ratio">+</button></span>
     </h2>
     <div class="fx" id="glue"></div>
-    <div class="row"><span class="lbl">Reduction</span><div class="meter" id="meter"></div><span class="spacer"></span><span class="hint" id="store">Saved in this browser</span></div>
+    <div class="row"><span class="lbl">Reduction</span><div class="meter" id="meter"></div><span class="spacer"></span><span class="hint" id="store">Saved in the app</span></div>
   </section>
 
   <section class="card" id="info">
@@ -300,7 +305,7 @@ footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inhe
       <dt>REC LOOP</dt><dd>Free: each line its own length. Stretch: one cycle, as long as the longest line. Fixed: one cycle, as long as line 1.</dd>
       <dt>SMOOTHING</dt><dd>A glide over the seams only: where a line starts again, a line takes a control over or gives it back, a hand lets go. OFF: hard cuts.</dd>
       <dt>MORPH</dt><dd>How long a scene or preset takes to arrive. OFF: at once.</dd>
-      <dt>TRANSFER</dt><dd>Your stored scenes, to bring into SKREWELL elsewhere (the app, another browser). On arrival a scene only replaces an older one; the rest stays.</dd>
+      <dt>TRANSFER</dt><dd>Your stored scenes, to bring into SKREWELL elsewhere (the web version, another iPhone or iPad). On arrival a scene only replaces an older one; the rest stays.</dd>
     </dl>
     <p class="hint debug" id="audioinfo"></p>
     <p class="hint debug"><button id="capture">Capture 20 s</button> <span id="capinfo">Records exactly what goes to the audio output, as a WAV file.</span></p>
@@ -387,7 +392,7 @@ footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inhe
       <div><b>REVERB</b><span>SIZE, DECAY, CUT and MIX. CUT is one slider with two ends: the low cut and the high cut of what goes into the reverb (the dry sound is never cut). SEND adds the reverb beside the dry sound; INSERT puts the whole sound through it, and MIX sets the balance.</span></div>
       <div><b>GLUE</b><span>A bus compressor on the sum: THRESHOLD, MAKEUP, RELEASE and DRY/WET, with the ratio beside the title. The meter shows how much it is pressing down.</span></div>
     </div>
-    <p>Everything you save stays in this browser. Settings, the current preset and scene, and the volume come back when you open the app again.</p>
+    <p>Everything you save stays in the app. Settings, the current preset and scene, and the volume come back when you open the app again.</p>
 
     <h3>PRESETS AND SCENES</h3>
     <p>Each preset carries settings no control reaches, set by its designer. That is why the same faders sound different in every preset, and why FLOW does something different in each:</p>
@@ -526,7 +531,11 @@ function papply(id, v) {
   else { S.hicut = v; verbApply(); settingsDirty(); }
   dirty = true;
 }
-function pset(id, v) { const was = pget(id); papply(id, v); recNote(id, was, clamp01(v)); }
+function pset(id, v) { const was = pget(id); papply(id, v); recNote(id, was, clamp01(v)); if (Math.abs(was - clamp01(v)) > 1e-6) markUnsaved(); }
+/* UNSAVED: the hand changed something over the scene that plays (a control, a line, the reverb's mode, the ratio).
+   The scene breathes until it is stored, into itself or another scene, or another scene or preset is recalled. */
+function markUnsaved() { if (!S.unsaved) { S.unsaved = true; scenesUi(); } }
+function clearUnsaved() { S.unsaved = false; }
 const morphMs = () => S.morph * S.morph * 10000;   /* 0 .. 10 s, fine at the short end */
 const cutHz = (x) => 20 * Math.pow(1000, x);    /* 20 Hz .. 20 kHz */
 function verbApply() {
@@ -732,7 +741,7 @@ function recClose() {
   return true;
 }
 function recPress() {
-  if (R.recording) { const ok = recClose(); say(ok ? 'LOOP' : 'NOTHING', ok ? 'LINE ' + R.nl : 'RECORDED'); recUi(); return; }
+  if (R.recording) { const ok = recClose(); if (ok) markUnsaved(); say(ok ? 'LOOP' : 'NOTHING', ok ? 'LINE ' + R.nl : 'RECORDED'); recUi(); return; }
   if (R.nl >= NLINES) { say('LOOP', '8 LINES: THE MOST'); return; }
   R.recording = true; R.rs = now(); R.recCyc = S.loopMode;
   R.r0 = 0; R.p0 = 0;
@@ -825,7 +834,7 @@ function recallScene(j) {
   const sc = sceneOf(S.preset, j);
   if (!sc) { say('EMPTY', 'SCENE ' + (j + 1)); return; }
   playScene(sc);
-  S.scene = j; S.last[S.preset] = j;
+  S.scene = j; S.last[S.preset] = j; clearUnsaved();
   say(sc.loop ? 'LOOP' : 'SCENE', String(j + 1));
   presetsUi(); settingsDirty();
 }
@@ -834,14 +843,14 @@ function recallPreset(k) {                        /* a preset comes back on the 
   let j = S.last[k] | 0;
   if (!sceneOf(k, j)) j = 0;
   playScene(sceneOf(k, j));
-  S.preset = k; S.scene = j; S.last[k] = j;
+  S.preset = k; S.scene = j; S.last[k] = j; clearUnsaved();
   say('PRESET', shortName(presetName(k)) + (j ? ' · S' + (j + 1) : ''));
   presetsUi(); settingsDirty();
 }
 function recallOriginal(k) {                      /* long press: the original's panel, unsaved (scene -1) until SAVE + a scene */
   if (k >= BANK.length) { say('NO ORIGINAL', 'AN EMPTY PRESET'); return; }
   playScene({ patch: BANK[k], fx: null, loop: null });
-  S.preset = k; S.scene = -1;
+  S.preset = k; S.scene = -1; clearUnsaved();
   say('ORIGINAL', 'SAVE + A SCENE KEEPS IT');
   presetsUi(); settingsDirty();
 }
@@ -857,8 +866,9 @@ function ownPreset(k) {                           /* the player's record for pre
 function storeScene(j) {                          /* SAVE + a scene: what plays now, over whatever was there */
   const p = ownPreset(S.preset);
   p.scenes[j] = sceneNow();
-  S.scene = j; S.last[S.preset] = j;
+  S.scene = j; S.last[S.preset] = j; clearUnsaved();
   say(p.scenes[j].loop ? 'STORED + LOOP' : 'STORED', 'SCENE ' + (j + 1));
+  sceneFlash(j);
   presetsUi(); recUi(); savePreset(S.preset); settingsDirty();
 }
 
@@ -1010,7 +1020,7 @@ async function startAudio() {
     loadPatch(S.patch); verbApply(); glueApply(); post({ c: 'vol', x: S.vol });
     return true;
   } catch (e) {
-    console.error('audio', e); say('AUDIO', 'NOT AVAILABLE IN THIS BROWSER');
+    console.error('audio', e); say('AUDIO', 'NOT AVAILABLE');
     ctx = null; node = null; return false;
   }
 }
@@ -1340,7 +1350,7 @@ function buildFx() {
 }
 function vmodeUi() { document.querySelectorAll('#vmode button').forEach((b) => b.classList.toggle('on', (+b.dataset.i === 1) === S.insert)); }
 const fmtRatio = () => (S.ratio % 1 ? S.ratio.toFixed(1) : S.ratio) + ':1';
-function ratioStep(d) { S.ratio = Math.min(10, Math.max(2, S.ratio + d)); glueApply(); document.getElementById('ratio').textContent = fmtRatio(); settingsDirty(); }
+function ratioStep(d) { S.ratio = Math.min(10, Math.max(2, S.ratio + d)); glueApply(); markUnsaved(); document.getElementById('ratio').textContent = fmtRatio(); settingsDirty(); }
 function fxUi() { for (const f of fxSync) f(); }
 const meterEls = [];
 function buildMeter() { const m = document.getElementById('meter'); for (let i = 0; i < 12; i++) { const s = document.createElement('i'); m.append(s); meterEls.push(s); } }
@@ -1390,9 +1400,13 @@ function scenesUi() {
     b.classList.toggle('cur', j === S.scene);
     b.classList.toggle('armed', S.armed);
     b.classList.toggle('lp', !!(sc && sc.loop));
+    b.classList.toggle('unsaved', j === S.scene && !!S.unsaved);
     b.title = sc ? 'Scene ' + (j + 1) + (sc.loop ? ' (with a loop)' : '') : 'Empty scene';
   });
-  document.getElementById('scenetag').textContent = S.scene < 0 ? 'ORIG' : 'S' + (S.scene + 1);
+  const tag = document.getElementById('scenetag');
+  tag.textContent = S.scene < 0 ? 'ORIG' : 'S' + (S.scene + 1);
+  tag.classList.toggle('unsaved', !!S.unsaved);
+  tag.title = S.unsaved ? 'Changed since it was stored: SAVE (hold) keeps it' : 'Scene';
 }
 const HOLD_MS = 1000;                             /* long press on a preset: its original panel */
 function presetsUi() {
@@ -1436,6 +1450,11 @@ function presetsUi() {
   });
   scenesUi(); headerUi();
 }
+function sceneFlash(j) {                          /* a store: the scene it went into flashes */
+  const b = document.getElementById('scenes').children[j]; if (!b) return;
+  b.classList.remove('flash'); void b.offsetWidth; b.classList.add('flash');
+  setTimeout(() => b.classList.remove('flash'), 700);
+}
 function saveUi() {
   const s = document.getElementById('save');
   s.classList.toggle('on', S.armed);
@@ -1458,7 +1477,7 @@ document.getElementById('play').addEventListener('click', togglePlay);
     held = false; down = true; t0 = performance.now();
     const grow = () => { bar.style.width = Math.min(100, (performance.now() - t0) / REC_HOLD_MS * 100) + '%'; raf = requestAnimationFrame(grow); };
     if (R.recording || R.nl) raf = requestAnimationFrame(grow);
-    t = setTimeout(() => { held = true; cancelAnimationFrame(raf); bar.style.width = '0'; if (R.recording || R.nl) { recClear(); recUi(); say('LOOPS', 'CLEARED'); } }, REC_HOLD_MS);
+    t = setTimeout(() => { held = true; cancelAnimationFrame(raf); bar.style.width = '0'; if (R.recording || R.nl) { recClear(); recUi(); markUnsaved(); say('LOOPS', 'CLEARED'); } }, REC_HOLD_MS);
   });
   b.addEventListener('pointerup', () => { const was = down; stop(); if (was && !held) recPress(); });
   b.addEventListener('pointercancel', stop);
@@ -1466,11 +1485,33 @@ document.getElementById('play').addEventListener('click', togglePlay);
 })();
 document.querySelectorAll('#modes button').forEach((b) => b.addEventListener('click', () => { pset(P_MODE, +b.dataset.m * 0.5); say('MODE', MODE_NAME[+b.dataset.m]); }));
 document.querySelectorAll('#edits button').forEach((b) => b.addEventListener('click', () => { S.edit = +b.dataset.e; dirty = true; }));
-document.querySelectorAll('#vmode button').forEach((b) => b.addEventListener('click', () => { S.insert = +b.dataset.i === 1; verbApply(); vmodeUi(); fxUi(); settingsDirty(); say('REVERB', S.insert ? 'INSERT' : 'SEND'); }));
+document.querySelectorAll('#vmode button').forEach((b) => b.addEventListener('click', () => { S.insert = +b.dataset.i === 1; verbApply(); vmodeUi(); fxUi(); settingsDirty(); markUnsaved(); say('REVERB', S.insert ? 'INSERT' : 'SEND'); }));
 document.getElementById('fnprev').addEventListener('click', () => fnStep(-1));
 document.getElementById('fnnext').addEventListener('click', () => fnStep(1));
 document.getElementById('rndall').addEventListener('click', randomiseAll);
-document.getElementById('save').addEventListener('click', () => { S.armed = !S.armed; saveUi(); });
+(() => {
+  /* SAVE: a tap arms it (then tap a scene); held 1 s, it stores into the scene that plays, as SAVE + that scene would.
+     (The original's panel, ORIG, has no scene of its own yet: holding arms SAVE instead.) A bar fills while it's held. */
+  const b = document.getElementById('save'); let t = 0, held = false, down = false, raf = 0, t0 = 0;
+  const bar = document.createElement('span'); bar.className = 'hold'; b.append(bar);
+  const stop = () => { clearTimeout(t); cancelAnimationFrame(raf); bar.style.width = '0'; down = false; };
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.addEventListener('pointerdown', (e) => {
+    if (e.button) return;
+    try { b.setPointerCapture(e.pointerId); } catch (x) {}
+    held = false; down = true; t0 = performance.now();
+    const grow = () => { bar.style.width = Math.min(100, (performance.now() - t0) / HOLD_MS * 100) + '%'; raf = requestAnimationFrame(grow); };
+    raf = requestAnimationFrame(grow);
+    t = setTimeout(() => {
+      held = true; cancelAnimationFrame(raf); bar.style.width = '0';
+      if (S.scene >= 0) { S.armed = false; storeScene(S.scene); saveUi(); }
+      else { S.armed = true; saveUi(); say('SAVE', 'TAP A SCENE'); }
+    }, HOLD_MS);
+  });
+  b.addEventListener('pointerup', () => { const was = down; stop(); if (was && !held) { S.armed = !S.armed; saveUi(); } });
+  b.addEventListener('pointercancel', stop);
+  b.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); S.armed = !S.armed; saveUi(); } });
+})();
 document.getElementById('rdn').addEventListener('click', () => ratioStep(-0.5));
 document.getElementById('rup').addEventListener('click', () => ratioStep(0.5));
 let recKeyT = 0, recKeyHeld = false;
@@ -1479,7 +1520,7 @@ document.addEventListener('keydown', (e) => {
   const k = e.key.toLowerCase();
   if (e.repeat && k !== 'arrowup' && k !== 'arrowdown') return;
   if (k === ' ') { e.preventDefault(); togglePlay(); }
-  else if (k === 'r') { recKeyHeld = false; recKeyT = setTimeout(() => { recKeyHeld = true; if (R.recording || R.nl) { recClear(); recUi(); say('LOOPS', 'CLEARED'); } }, REC_HOLD_MS); }
+  else if (k === 'r') { recKeyHeld = false; recKeyT = setTimeout(() => { recKeyHeld = true; if (R.recording || R.nl) { recClear(); recUi(); markUnsaved(); say('LOOPS', 'CLEARED'); } }, REC_HOLD_MS); }
   else if (k >= '1' && k <= '8') { const i = +k - 1; if (i < FN_LIST[S.patch[0]].length) { S.fn = i; dirty = true; } }
   else if (k === '<' || k === ',') fnStep(-1);
   else if (k === '>' || k === '.') fnStep(1);

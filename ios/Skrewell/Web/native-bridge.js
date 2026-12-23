@@ -116,13 +116,16 @@
     const el = document.createElement('p');
     el.className = 'hint debug'; el.id = 'nativeinfo';
     at.after(el);
+    let frames = 0, fps = 0, fpsT = performance.now();      /* the page's frame rate, as it draws */
+    const count = () => { frames++; const t = performance.now(); if (t - fpsT >= 1000) { fps = frames * 1000 / (t - fpsT); frames = 0; fpsT = t; } requestAnimationFrame(count); };
+    requestAnimationFrame(count);
     setInterval(async () => {
       if (!ctx || document.hidden) return;
       try {
         const s = await call({ op: 'stats' }), f = (x) => x.toFixed(1);
         status(s);
         el.textContent = `App: ${s.route} · output ${s.hwRate} Hz, engine ${s.rate} Hz · IO buffer ${s.ioFrames} frames (${f(s.ioMs)} ms) + output ${f(s.outMs)} ms`
-          + ` · rendered ${f(s.leadMs)} ms ahead · load max ${f(s.loadMax * 100)} % · late ${s.late} · gaps ${s.gaps} · restarts ${s.restarts}`
+          + ` · drawing ${Math.round(fps)} fps` + ` · rendered ${f(s.leadMs)} ms ahead · load max ${f(s.loadMax * 100)} % · late ${s.late} · gaps ${s.gaps} · restarts ${s.restarts}`
           + ` · scope batches ${margin === Infinity ? '–' : f(margin) + ' ms before they are heard (least)'}, dropped ${s.dropped}`;
         call({ op: 'log', margin: margin === Infinity ? 0 : margin }).catch(() => {});
         margin = Infinity;
