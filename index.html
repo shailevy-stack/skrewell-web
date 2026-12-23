@@ -183,6 +183,8 @@ input[type=range]::-moz-range-thumb { width: 10px; height: 16px; background: var
 .sethelp { margin: 0; display: grid; grid-template-columns: 11ch minmax(0, 46ch); gap: 8px 12px; font-size: 11px; line-height: 1.45; color: var(--label); }   /* the settings, a line each, a readable measure */
 .sethelp dt { color: var(--ink); letter-spacing: .06em; }
 .sethelp dd { margin: 0; }
+.xfer textarea { width: 100%; margin-top: 6px; background: transparent; color: var(--ink); border: 1px solid var(--label); font: inherit; font-size: 11px; }
+.xfer .hint { margin: 6px 0 0; min-height: 1em; }
 body:not(.debug) .debug { display: none; }   /* the audio readout and the capture: only with ?debug in the address */
 footer { border-top: 1px solid var(--rule); padding: 12px; color: var(--label); font-size: 11px; display: flex; gap: 16px; flex-wrap: wrap; justify-content: space-between; }
 footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inherit; color: var(--ink); }
@@ -298,6 +300,7 @@ footer kbd { border: 1px solid var(--outline); padding: 0 4px; font-family: inhe
       <dt>REC LOOP</dt><dd>Free: each line its own length. Stretch: one cycle, as long as the longest line. Fixed: one cycle, as long as line 1.</dd>
       <dt>SMOOTHING</dt><dd>A glide over the seams only: where a line starts again, a line takes a control over or gives it back, a hand lets go. OFF: hard cuts.</dd>
       <dt>MORPH</dt><dd>How long a scene or preset takes to arrive. OFF: at once.</dd>
+      <dt>TRANSFER</dt><dd>Your stored scenes, to bring into SKREWELL elsewhere (the app, another browser). On arrival a scene only replaces an older one; the rest stays.</dd>
     </dl>
     <p class="hint debug" id="audioinfo"></p>
     <p class="hint debug"><button id="capture">Capture 20 s</button> <span id="capinfo">Records exactly what goes to the audio output, as a WAV file.</span></p>
@@ -807,7 +810,7 @@ function recallOriginal(k) {                      /* long press: the original's 
 function sceneNow() {
   if (R.recording) recClose();
   const loop = loopNow();
-  return { patch: new Uint8Array(S.patch), fx: fxNow(), loop };
+  return { patch: new Uint8Array(S.patch), fx: fxNow(), loop, t: Date.now() };
 }
 function ownPreset(k) {                           /* the player's record for preset k (a factory one gets one now) */
   if (!S.presets[k]) S.presets[k] = { name: '', base: new Uint8Array(k < BANK.length ? BANK[k] : S.patch), scenes: new Array(NSCENES).fill(null) };
@@ -827,7 +830,7 @@ let DB = null, UID = null, settingsT = 0;
 const b64 = (u8) => { let s = ''; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); };
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 function presetDoc(k) { const p = S.presets[k]; return p ? { name: p.name, base: b64(p.base) } : null; }
-function sceneDoc(sc) { return sc ? { patch: b64(sc.patch), fx: sc.fx, loop: sc.loop } : null; }
+function sceneDoc(sc) { return sc ? { patch: b64(sc.patch), fx: sc.fx, loop: sc.loop, t: sc.t || 0 } : null; }   /* t: when it was stored (0: before times were kept) */
 const STORE_V = 4;                              /* 4: a fresh start for presets + scenes (older saves are dropped) */
 function settingsDoc() { return { v: STORE_V, morph: S.morph, fxGlobal: S.fxGlobal, loopMode: S.loopMode, recGlide: S.recGlide, verb: S.verb, hicut: S.hicut, insert: S.insert, glue: S.glue, ratio: S.ratio, preset: S.preset, scene: S.scene, last: S.last, oct: S.oct, vol: S.vol }; }
 function lsSet(key, val) { try { if (val === null) localStorage.removeItem(key); else localStorage.setItem(key, JSON.stringify(val)); } catch (e) {} }
@@ -870,7 +873,7 @@ function applySceneDoc(k, j, d) {
   if (!d || !(k >= 0 && k < NSLOTS) || !(j >= 0 && j < NSCENES)) return;
   const patch = okPatch(d.patch); if (!patch) return;
   if (!S.presets[k]) S.presets[k] = { name: '', base: new Uint8Array(k < BANK.length ? BANK[k] : patch), scenes: new Array(NSCENES).fill(null) };
-  S.presets[k].scenes[j] = { patch, fx: okFx(d.fx), loop: okLoop(d.loop) };
+  S.presets[k].scenes[j] = { patch, fx: okFx(d.fx), loop: okLoop(d.loop), t: d.t > 0 ? +d.t : 0 };
 }
 function applyOldSlotDoc(k, d) {                   /* (before scenes: a "slot" = a preset whose scene 1 it becomes) */
   if (!d || typeof d.patch !== 'string' || S.presets[k]) return;
@@ -1187,6 +1190,86 @@ function settingRow(box, label, get, set, fmt) {
   const sync = () => { if (document.activeElement !== inp) inp.value = Math.round(get() * 1000); out.textContent = fmt(get()); };
   fxSync.push(sync); sync(); box.append(row);
 }
+/* ---------- TRANSFER: the stored scenes, out and in (a file, or the clipboard) ----------
+   Only presets with stored scenes travel. On arrival each scene goes into an empty place, replaces an older one, or is
+   left out when the one here is as new or newer: nothing newer is ever lost. */
+const XFER_TAG = 'SKREWELL-SCENES';
+function transferText() {
+  const presets = [];
+  for (let k = 0; k < NSLOTS; k++) {
+    const p = S.presets[k]; if (!p) continue;
+    const scenes = {};
+    p.scenes.forEach((sc, j) => { if (sc) scenes[j] = sceneDoc(sc); });
+    if (Object.keys(scenes).length) presets.push({ k, preset: presetDoc(k), scenes });
+  }
+  return { text: JSON.stringify({ app: XFER_TAG, v: 1, at: Date.now(), presets }), n: presets.reduce((a, p) => a + Object.keys(p.scenes).length, 0) };
+}
+async function transferIn(text) {
+  let d = null;
+  try { d = JSON.parse(String(text).trim()); } catch (e) {}
+  if (!d || d.app !== XFER_TAG || !Array.isArray(d.presets)) { say('TRANSFER', 'NOT SKREWELL SCENES'); return; }
+  let added = 0, updated = 0, kept = 0; const touched = new Set();
+  for (const e of d.presets) {
+    const k = e && e.k | 0;
+    if (!(k >= 0 && k < NSLOTS) || !e.scenes) continue;
+    for (const [js, sd] of Object.entries(e.scenes)) {
+      const j = parseInt(js, 10);
+      if (!(j >= 0 && j < NSCENES) || !sd || !okPatch(sd.patch)) continue;
+      const here = S.presets[k] && S.presets[k].scenes[j];
+      const tIn = sd.t > 0 ? +sd.t : 0;
+      if (here && (here.t || 0) >= tIn) { kept++; continue; }
+      if (!S.presets[k] && e.preset) applyPresetDoc(k, e.preset);
+      applySceneDoc(k, j, sd);
+      here ? updated++ : added++;
+      touched.add(k);
+    }
+  }
+  for (const k of touched) await savePreset(k);
+  presetsUi(); settingsDirty();
+  const msg = added + ' ADDED · ' + updated + ' UPDATED' + (kept ? ' · ' + kept + ' KEPT' : '');
+  say('TRANSFER', msg);
+  const out = document.getElementById('xferinfo'); if (out) out.textContent = msg.toLowerCase().replace(/ · /g, ', ') + (kept ? ' (newer or the same here)' : '');
+}
+function transferRow(box) {
+  const row = document.createElement('div'); row.className = 'fxrow';
+  row.innerHTML = '<span class="lbl">TRANSFER</span><span class="seg small"><button data-x="copy">Copy</button><button data-x="paste">Paste</button><button data-x="save">Save</button><button data-x="open">Open</button></span><span></span>';
+  const extra = document.createElement('div'); extra.className = 'xfer';
+  extra.innerHTML = '<p class="hint" id="xferinfo"></p><textarea id="xferpaste" rows="3" placeholder="Paste here" hidden></textarea><input type="file" id="xferfile" accept=".skrewell,.json,.txt,application/json,text/plain" hidden>';
+  box.append(row, extra);
+  const info = extra.querySelector('#xferinfo'), area = extra.querySelector('#xferpaste'), file = extra.querySelector('#xferfile');
+  const none = () => { info.textContent = 'No stored scenes yet: SAVE + a scene first.'; };
+  row.querySelectorAll('button').forEach((b) => b.addEventListener('click', async () => {
+    const x = b.dataset.x;
+    if (x === 'copy' || x === 'save') {
+      const { text, n } = transferText();
+      if (!n) return none();
+      if (x === 'copy') {
+        let ok = false;
+        try { await navigator.clipboard.writeText(text); ok = true; } catch (e) {}
+        if (!ok) { const t = document.createElement('textarea'); t.value = text; document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e) {} t.remove(); }
+        info.textContent = ok ? n + ' scenes copied. In the other SKREWELL: SETTINGS > TRANSFER > Paste.' : 'Copying was refused here: use Save.';
+        if (ok) say('TRANSFER', n + ' SCENES COPIED');
+      } else {
+        const name = 'skrewell-scenes-' + new Date().toISOString().slice(0, 10) + '.skrewell';
+        if (window.claude && window.claude.downloads && window.claude.downloads.save) {
+          try { await window.claude.downloads.save(new Blob([text], { type: 'application/json' }), name); info.textContent = n + ' scenes saved as ' + name + '.'; } catch (e) { info.textContent = 'Saving was refused here: use Copy.'; }
+          return;
+        }
+        const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.download = name;
+        document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+        info.textContent = n + ' scenes in ' + name + '. In the other SKREWELL: SETTINGS > TRANSFER > Open.';
+      }
+    } else if (x === 'paste') {
+      let text = null;
+      try { text = await navigator.clipboard.readText(); } catch (e) {}
+      if (text && text.includes(XFER_TAG)) { area.hidden = true; return transferIn(text); }
+      area.hidden = false; area.value = ''; area.focus();
+      info.textContent = 'Paste into the box (touch and hold > Paste).';
+    } else file.click();
+  }));
+  area.addEventListener('input', () => { if (area.value.includes(XFER_TAG)) { const t = area.value; area.value = ''; area.hidden = true; transferIn(t); } });
+  file.addEventListener('change', async () => { const f = file.files && file.files[0]; file.value = ''; if (f) transferIn(await f.text()); });
+}
 function buildFx() {
   fxSync.length = 0;
   const st = document.getElementById('settings'); st.innerHTML = '';
@@ -1205,6 +1288,8 @@ function buildFx() {
   settingRow(st, 'REC LOOP SMOOTHING', () => S.recGlide, (x) => { S.recGlide = x; }, () => { const ms = recGlideMs(); return ms < 2 ? 'OFF' : ms < 1000 ? Math.round(ms) + ' MS' : (ms / 1000).toFixed(1) + ' S'; });
   st.lastChild.style.marginBottom = '14px';
   settingRow(st, 'MORPH', () => S.morph, (x) => { S.morph = x; }, () => { const ms = morphMs(); return ms < 16 ? 'OFF' : ms < 1000 ? Math.round(ms) + ' MS' : (ms / 1000).toFixed(1) + ' S'; });
+  st.lastChild.style.marginBottom = '14px';
+  transferRow(st);
   const v = document.getElementById('verb'); v.innerHTML = '';
   sliderRow(v, 'SIZE', P_VERB0, (x) => Math.round(x * 100));
   sliderRow(v, 'DECAY', P_VERB0 + 1, (x) => (0.3 * Math.pow(40, x)).toFixed(1) + ' S');
