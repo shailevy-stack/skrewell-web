@@ -1,2 +1,5 @@
 build/
 .DS_Store
+ios/*.xcodeproj/
+ios/Skrewell/Info.plist
+ios/build/

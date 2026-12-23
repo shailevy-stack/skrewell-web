@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>FooterText</key>
+			<string>Smaller buffers answer faster; larger ones are safer. 128 is the usual one.</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<string>128</string>
+			<key>Key</key>
+			<string>ioFrames</string>
+			<key>Title</key>
+			<string>Audio buffer</string>
+			<key>Titles</key>
+			<array>
+				<string>64 frames</string>
+				<string>128 frames</string>
+				<string>256 frames</string>
+			</array>
+			<key>Type</key>
+			<string>PSMultiValueSpecifier</string>
+			<key>Values</key>
+			<array>
+				<string>64</string>
+				<string>128</string>
+				<string>256</string>
+			</array>
+		</dict>
+		<dict>
+			<key>FooterText</key>
+			<string>Latency, load and scope timing on the settings page (tap the SKREWELL title). Changing it reloads the app's page.</string>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+		</dict>
+		<dict>
+			<key>DefaultValue</key>
+			<false/>
+			<key>Key</key>
+			<string>debug</string>
+			<key>Title</key>
+			<string>Debug view</string>
+			<key>Type</key>
+			<string>PSToggleSwitchSpecifier</string>
+		</dict>
+	</array>
+</dict>
+</plist>
