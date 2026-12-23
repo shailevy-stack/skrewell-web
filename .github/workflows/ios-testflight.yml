@@ -1,7 +1,7 @@
 name: iOS to TestFlight
 on:
   push:
-    paths: ['ios/**', 'engine/**']
+    paths: ['ios/**', 'engine/**', '.github/workflows/ios-testflight.yml']
   workflow_dispatch:
 permissions:
   contents: read
