@@ -12,3 +12,5 @@ From 2026-12-23 (after TRANSFER), the page's changes go to SKREWELL2 only, on th
 | 2026-12-23 | Debug view (app): the page's drawing rate (fps). The app allows ProMotion rates (`CADisableMinimumFrameDurationOnPhone`). | `ios/Skrewell/Web/native-bridge.js`, `ios/project.yml` |
 
 In both (before the split): TRANSFER (Copy / Paste / Save / Open of the stored scenes, newer wins). It stays in the web version, because that's where scenes are exported from.
+
+**Branches:** don't merge `main` into `ios-app` any more: `main` has the hand-over reverted (`87d6db4`), and a merge would take it out of the app. Bring single web fixes across with `git cherry-pick` instead.
