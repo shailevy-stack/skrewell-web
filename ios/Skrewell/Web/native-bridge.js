@@ -2,6 +2,7 @@
  * Injected before index.html runs, and only in the app, so the page itself is the same file as on the web. It stands in
  * for the few Web Audio pieces the page uses (AudioContext, AudioWorkletNode and its port) and carries the same messages:
  *   page -> engine   run, vol, pf, pm, morph, snap, patch, verb, glue, cap     (AudioHost.swift, then skr_host.c)
+ *                    lines (the automation lines, while the page is hidden: skr_lines.c)
  *   engine -> page   scope (pts, f, g, ps), cap (L, R, sr)
  * Scope batches come with the time their last frame leaves the speaker; getOutputTimestamp hands that to the page, which
  * draws each batch when it is heard. */
@@ -65,6 +66,10 @@
   /* ---------- commands: what the page posts in one go reaches the engine in one go ---------- */
   let queue = [];
   function send(m) {
+    if (m.c === 'lines' && m.on) {                /* the page's line times are its own clock: the app plays on its own */
+      if (clockOff === null) return;
+      m = { c: 'lines', on: 1, a: m.a.slice() }; m.a[3] += clockOff; m.a[4] += clockOff;
+    }
     if (!queue.length) queueMicrotask(() => { const q = queue; queue = []; call({ op: 'cmd', q }).catch(() => {}); });
     queue.push(m.bytes ? { c: m.c, b64: btoa(String.fromCharCode(...m.bytes)) } : m);
   }
@@ -98,6 +103,7 @@
     disconnect() {}
   }
   window.AudioContext = window.webkitAudioContext = NativeContext;
+  window.__skrewellNative = true;                 /* (the page hands its lines to the app when it is hidden) */
   window.AudioWorkletNode = NativeNode;
   window.__skrewellStatus = status;
   call({ op: 'hello' }).catch(() => {});          /* a new page: whatever still plays from the last one stops */

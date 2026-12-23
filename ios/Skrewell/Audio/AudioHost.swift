@@ -24,6 +24,9 @@ final class AudioHost {
     private var restarts = -1
     private var pendingRestart: DispatchWorkItem?
     private var ticks = 0
+    /// The page's automation lines while the page is hidden (screen off): see skr_lines.h.
+    private let lines: OpaquePointer = skr_lines_create()!
+    private var linesTimer: DispatchSourceTimer?
 
     init() {
         guard let h = skr_host_create(48000) else { fatalError("out of memory") }
@@ -67,7 +70,7 @@ final class AudioHost {
     }
 
     /// A new page was loaded: what the last one played fades out.
-    func pageLoaded() { command(["c": "run", "on": false]); skr_host_commit(host) }
+    func pageLoaded() { stopLines(); command(["c": "run", "on": false]); skr_host_commit(host) }
 
     /// The page's messages, in order; the engine takes them all between two blocks.
     func commands(_ q: [[String: Any]]) {
@@ -100,8 +103,32 @@ final class AudioHost {
             guard let a = (m["a"] as? [NSNumber])?.map(\.doubleValue), a.count == (c == "verb" ? 7 : 5) else { return }
             put(c == "verb" ? SKR_C_VERB : SKR_C_GLUE, a)
         case "cap": if let n = num("n"), n >= 1, n <= 192000 * 30 { _ = skr_host_cap_begin(host, UInt32(n)) }
+        case "lines":
+            if (m["on"] as? NSNumber)?.boolValue == true, let a = (m["a"] as? [NSNumber])?.map(\.doubleValue), a.allSatisfy(\.isFinite) {
+                if skr_lines_load(lines, a, UInt32(a.count)) { startLines() } else { log.error("lines: not a snapshot") }
+            } else { stopLines() }
         default: log.error("unknown message \(c, privacy: .public)")
         }
+    }
+
+    /// The lines play from here, every 5 ms, until the page takes them back (or a new page loads).
+    private func startLines() {
+        guard linesTimer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: .main)
+        t.schedule(deadline: .now(), repeating: .milliseconds(5), leeway: .milliseconds(1))
+        t.setEventHandler { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, skr_lines_active(self.lines) else { return }
+                _ = skr_lines_tick(self.lines, self.host, skr_host_now() * 1000)
+            }
+        }
+        linesTimer = t
+        t.resume()
+        log.info("lines: the app plays them")
+    }
+    private func stopLines() {
+        skr_lines_stop(lines)
+        linesTimer?.cancel(); linesTimer = nil
     }
 
     /// The ring only fills up while nothing renders (an interruption): then the commands are applied from here.
