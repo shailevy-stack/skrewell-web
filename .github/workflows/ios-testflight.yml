@@ -8,7 +8,7 @@ permissions:
 concurrency: ios-testflight          # one upload at a time, in order
 jobs:
   testflight:
-    runs-on: ${{ vars.IOS_RUNNER || 'macos-15-intel' }}   # GitHub's arm Macs were full (Dec 2026); set the IOS_RUNNER variable to switch back
+    runs-on: ${{ vars.IOS_RUNNER || 'macos-26' }}   # Xcode 27+ (App Store Connect wants the iOS 27 SDK from April 2027); set the IOS_RUNNER variable to switch
     timeout-minutes: 40
     defaults:
       run:
@@ -20,9 +20,9 @@ jobs:
       - name: Tools
         run: |
           ls -d /Applications/Xcode*.app
-          # App Store Connect wants the iOS 26 SDK or later (Xcode 26+); the image's default may be older
-          X=$(ls -d /Applications/Xcode_2[6-9]*.app 2>/dev/null | sort -V | tail -1)
-          [ -n "$X" ] || { echo "error: no Xcode 26 or later on this runner (set the IOS_RUNNER variable to another image)"; exit 1; }
+          # App Store Connect wants the iOS 27 SDK (Xcode 27+) from April 2027; the image's default may be older
+          X=$(ls -d /Applications/Xcode_2[7-9]*.app /Applications/Xcode_[3-9][0-9]*.app 2>/dev/null | grep -vi beta | sort -V | tail -1)
+          [ -n "$X" ] || { echo "error: no Xcode 27 or later on this runner (set the IOS_RUNNER variable to another image)"; exit 1; }
           sudo xcode-select -s "$X/Contents/Developer"
           xcodebuild -version
           brew install xcodegen
