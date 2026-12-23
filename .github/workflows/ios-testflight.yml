@@ -1,0 +1,84 @@
+name: iOS to TestFlight
+on:
+  push:
+    paths: ['ios/**', 'engine/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: ios-testflight          # one upload at a time, in order
+jobs:
+  testflight:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash                  # (with pipefail)
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Tools
+        run: |
+          xcodebuild -version
+          brew install xcodegen
+
+      - name: Audio code against the web app's
+        run: tests/host_test.sh 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      # Not signed here: signing an archive wants a development profile, and that a registered device. The export signs it
+      # for the App Store with the API key.
+      - name: Archive
+        run: |
+          xcodegen generate
+          xcodebuild archive -project Skrewell2.xcodeproj -scheme Skrewell2 -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Sign and upload
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          {
+            for s in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID; do
+              [ -n "${!s}" ] || { echo "error: the repository secret $s is missing"; exit 1; }
+            done
+            key="$RUNNER_TEMP/AuthKey.p8"
+            trap 'rm -f "$key"' EXIT
+            (umask 077; printf '%s\n' "$ASC_KEY_P8" > "$key")
+            cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          PLIST
+            xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Skrewell2.xcarchive" -exportPath "$RUNNER_TEMP/export" \
+              -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
+              -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
+          } 2>&1 | tee "$RUNNER_TEMP/step.log"
+
+      - name: Summary
+        if: always()
+        working-directory: .
+        env:
+          STATUS: ${{ job.status }}
+        run: |
+          log="$RUNNER_TEMP/step.log"
+          {
+            if [ "$STATUS" = success ]; then
+              echo "### Skrewell2 build ${{ github.run_number }} uploaded"
+              echo "It shows in TestFlight once Apple has processed it."
+            else
+              echo "### Skrewell2 build ${{ github.run_number }} failed"
+              echo '```'
+              if [ -f "$log" ]; then grep -iE 'error[: ]' "$log" | sort -u | head -30 || tail -30 "$log"; else echo "before the build: see the log"; fi
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

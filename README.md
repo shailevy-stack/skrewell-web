@@ -17,4 +17,15 @@ A browser version of SKREWELL, the M-VAVE FM-1 firmware: a self-modulating drone
 - `engine/` is the FM-1 firmware's engine (`app/dsp/`) and fm1-base's `fastmath.h` (MPL-2.0).
 - `src/wasm_glue.c` is the API the page calls.
 
+- `src/verb_fit.h` keeps the reverb inside its buffer above 44.1 kHz (the web app and the iOS app; the FM-1 doesn't need it).
+
+## iOS app
+
+`ios/` is the same page in a web view, with the engine played natively (`ios/Skrewell/Audio`). `native-bridge.js`, injected by the app, stands in for the AudioWorklet; `index.html` doesn't know about it.
+
+- Build: `brew install xcodegen`, then in `ios/`: `xcodegen generate` and `xcodebuild -project Skrewell2.xcodeproj -scheme Skrewell2 -destination 'generic/platform=iOS Simulator' build`.
+- Tests: `ios/tests/host_test.sh` (native audio against `worklet.js`, bit for bit), `node ios/tests/bridge_test.mjs` (the page and the bridge in a browser; needs Playwright).
+- A push that changes `ios/` or `engine/` builds and uploads to TestFlight. A change to the page alone doesn't: start the workflow by hand.
+- Settings app > Skrewell2: the audio buffer (64 / 128 / 256 frames) and the debug view (`?debug`).
+
 Port by Shai Levy. Published with the permission of Alexander Potekhin aka Lazyfish.
