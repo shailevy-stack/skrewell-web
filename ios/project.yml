@@ -1,4 +1,4 @@
-# The Xcode project: `xcodegen generate` in this folder writes Skrewell2.xcodeproj (not checked in).
+# The Xcode project: `xcodegen generate` in this folder writes Skrewell2.xcodeproj (not checked in; CI generates it too).
 name: Skrewell2
 options:
   bundleIdPrefix: shailevy
